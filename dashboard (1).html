@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vehicle Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg-deep: #020b18;
+    --bg-panel: #071525;
+    --bg-card: #0a1e30;
+    --blue-glow: #00aaff;
+    --blue-dim: #0055aa;
+    --cyan: #00e5ff;
+    --green: #00ff88;
+    --red: #ff2244;
+    --orange: #ff8800;
+    --yellow: #ffcc00;
+    --text-primary: #e0f0ff;
+    --text-dim: #5577aa;
+    --gauge-track: #0d2540;
+    --warning-bg: #2a0008;
+    --warning-border: #ff2244;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-deep);
+    font-family: 'Rajdhani', sans-serif;
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+
+  /* ─── TOP BAR ─── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 24px;
+    background: linear-gradient(180deg, #030f1f 0%, transparent 100%);
+    border-bottom: 1px solid rgba(0,170,255,.15);
+    flex-shrink: 0;
+    height: 42px;
+  }
+  .tb-section { display: flex; align-items: center; gap: 18px; }
+  .indicator-arrow {
+    font-size: 22px; font-weight: 900; color: var(--text-dim);
+    transition: color .1s, filter .1s;
+    cursor: pointer;
+  }
+  .indicator-arrow.active { color: var(--green); filter: drop-shadow(0 0 8px var(--green)); }
+  #clock { font-family: 'Orbitron', monospace; font-size: 15px; color: var(--cyan); letter-spacing: 2px; }
+  #ambient-temp { font-size: 14px; color: var(--text-dim); letter-spacing: 1px; }
+  .status-icons { display: flex; gap: 12px; align-items: center; color: var(--text-dim); font-size: 13px; }
+
+  /* ─── MAIN GAUGES ROW ─── */
+  #gauges-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    flex: 1;
+    padding: 0 12px;
+    position: relative;
+  }
+
+  /* ─── CANVAS GAUGES ─── */
+  .gauge-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+  #rpm-wrap   { width: 220px; height: 220px; }
+  #speed-wrap { width: 300px; height: 300px; margin: 0 -10px; z-index: 2; }
+  #fueltemp-wrap { width: 220px; height: 220px; }
+
+  canvas { display: block; }
+
+  /* Digital speed readout */
+  #speed-digital {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -30%);
+    text-align: center;
+    pointer-events: none;
+  }
+  #speed-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 64px;
+    font-weight: 900;
+    color: #fff;
+    line-height: 1;
+    text-shadow: 0 0 30px rgba(0,170,255,.8), 0 0 60px rgba(0,170,255,.4);
+    letter-spacing: -2px;
+  }
+  #speed-unit { font-size: 14px; color: var(--text-dim); letter-spacing: 4px; margin-top: 2px; }
+
+  /* RPM readout */
+  #rpm-digital {
+    position: absolute;
+    bottom: 28%;
+    left: 50%; transform: translateX(-50%);
+    text-align: center;
+    pointer-events: none;
+  }
+  #rpm-val { font-family: 'Orbitron', monospace; font-size: 22px; font-weight: 700; color: #fff; }
+  #rpm-unit { font-size: 10px; color: var(--text-dim); letter-spacing: 2px; }
+
+  /* Fuel/Temp labels */
+  #fueltemp-labels {
+    position: absolute;
+    inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: space-evenly;
+    pointer-events: none;
+  }
+
+  /* ─── INFO STRIP ─── */
+  #info-strip {
+    display: flex;
+    gap: 4px;
+    padding: 0 10px 4px;
+    flex-shrink: 0;
+  }
+  .info-card {
+    flex: 1;
+    background: var(--bg-card);
+    border: 1px solid rgba(0,170,255,.12);
+    border-radius: 8px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .info-card .ic-icon { font-size: 22px; color: var(--blue-glow); opacity: .7; }
+  .info-card .ic-label { font-size: 10px; color: var(--text-dim); letter-spacing: 2px; text-transform: uppercase; }
+  .info-card .ic-val { font-family: 'Orbitron', monospace; font-size: 18px; font-weight: 700; color: #fff; }
+  .info-card .ic-unit { font-size: 11px; color: var(--text-dim); }
+
+  /* Warnings */
+  .warn-card {
+    flex: 1.2;
+    background: rgba(40,0,10,.9);
+    border: 1px solid var(--red);
+    border-radius: 8px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    animation: warnPulse 1s ease-in-out infinite;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .3s;
+  }
+  .warn-card.active { opacity: 1; pointer-events: auto; }
+  @keyframes warnPulse { 0%,100%{box-shadow:0 0 8px rgba(255,34,68,.3)} 50%{box-shadow:0 0 20px rgba(255,34,68,.8)} }
+  .warn-card .wc-icon { font-size: 24px; color: var(--red); }
+  .warn-card .wc-label { font-size: 11px; color: var(--red); font-weight: 700; letter-spacing: 1px; }
+  .warn-card .wc-val   { font-size: 12px; color: var(--text-dim); }
+  .warn-card.fuel-warn { border-color: var(--orange); animation-name: fuelPulse; }
+  .warn-card.fuel-warn .wc-icon, .warn-card.fuel-warn .wc-label { color: var(--orange); }
+  @keyframes fuelPulse { 0%,100%{box-shadow:0 0 8px rgba(255,136,0,.3)} 50%{box-shadow:0 0 20px rgba(255,136,0,.8)} }
+
+  /* ─── HEALTH ROW ─── */
+  #health-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 10px 6px;
+    flex-shrink: 0;
+  }
+  #vehicle-health-card {
+    background: var(--bg-card);
+    border: 1px solid rgba(0,170,255,.12);
+    border-radius: 8px;
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: 1.8;
+  }
+  #vh-title { font-size: 11px; color: var(--text-dim); letter-spacing: 2px; font-weight: 600; }
+  #car-icon { font-size: 36px; filter: drop-shadow(0 0 10px var(--blue-glow)); }
+  .health-stats { display: flex; gap: 18px; flex: 1; }
+  .hs-item { text-align: center; }
+  .hs-label { font-size: 9px; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; }
+  .hs-vals  { font-size: 11px; color: var(--text-primary); font-weight: 600; line-height: 1.6; }
+  .hs-status { font-size: 11px; font-weight: 700; }
+  .hs-status.ok  { color: var(--green); }
+  .hs-status.warn{ color: var(--orange); }
+
+  .sys-card {
+    flex: 1;
+    background: var(--bg-card);
+    border: 1px solid rgba(0,170,255,.1);
+    border-radius: 8px;
+    padding: 6px 10px;
+    text-align: center;
+  }
+  .sys-label { font-size: 9px; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; }
+  .sys-icon  { font-size: 20px; margin: 2px 0; }
+  .sys-icon.ok { color: var(--green); filter: drop-shadow(0 0 4px var(--green)); }
+  .sys-icon.warn{ color: var(--red); filter: drop-shadow(0 0 4px var(--red)); }
+  .sys-status { font-size: 10px; font-weight: 700; }
+  .sys-status.ok { color: var(--green); }
+  .sys-status.warn{color: var(--red);}
+
+  /* ─── BOTTOM BAR ─── */
+  #bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 20px;
+    background: linear-gradient(0deg, #020c1a 0%, transparent 100%);
+    border-top: 1px solid rgba(0,170,255,.1);
+    flex-shrink: 0;
+    height: 36px;
+  }
+  .bb-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
+  .bb-item .icon { color: var(--blue-glow); }
+  .fuel-bar-wrap { display: flex; align-items: center; gap: 6px; }
+  .bar-label { font-size: 10px; color: var(--text-dim); }
+  .mini-bar { width: 90px; height: 6px; background: var(--gauge-track); border-radius: 3px; overflow: hidden; }
+  .mini-bar-fill { height: 100%; border-radius: 3px; transition: width .8s ease; }
+  .fuel-fill { background: linear-gradient(90deg, #0044ff, #00aaff); }
+  .temp-fill  { background: linear-gradient(90deg, #0044ff, #00aaff 40%, #ff4400 100%); }
+  #eco-badge {
+    font-family: 'Orbitron', monospace;
+    font-size: 13px; font-weight: 700;
+    color: var(--green);
+    letter-spacing: 4px;
+    text-shadow: 0 0 10px var(--green);
+  }
+
+  /* road animation under speedometer */
+  #road-anim {
+    position: absolute;
+    bottom: 12px; left: 50%; transform: translateX(-50%);
+    width: 80px; height: 50px;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: .5;
+  }
+  .road-line {
+    position: absolute;
+    left: 50%; transform: translateX(-50%);
+    width: 4px; background: rgba(255,255,255,.5);
+    border-radius: 2px;
+    animation: roadScroll 0.6s linear infinite;
+  }
+  .road-line:nth-child(1){ height:14px; top:0px;   animation-delay:0s; }
+  .road-line:nth-child(2){ height:14px; top:18px;  animation-delay:-.2s; }
+  .road-line:nth-child(3){ height:14px; top:36px;  animation-delay:-.4s; }
+  @keyframes roadScroll { from{transform:translateX(-50%) translateY(0)} to{transform:translateX(-50%) translateY(20px)} }
+#sdv-panel {
+    text-align: center;
+    margin-top: 10px;
+}
+
+#sdv-panel button {
+    background: #00aaff;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    margin: 5px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+#sdv-panel button:hover {
+    background: #0088cc;
+}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="tb-section">
+    <span class="indicator-arrow" id="left-ind">&#8678;</span>
+    <span style="color:var(--text-dim);font-size:12px">&#9776; AUTO</span>
+    <span style="color:var(--blue-glow);font-size:18px">&#128263;</span>
+  </div>
+  <div class="tb-section">
+    <span id="clock">10:30</span>
+    <span id="ambient-temp">24°C</span>
+  </div>
+  <div class="tb-section">
+    <span style="font-size:12px;color:var(--text-dim)">5G ▌▌▌</span>
+    <span style="font-size:16px;color:var(--text-dim)">&#9096;</span>
+    <span style="font-size:16px;color:var(--text-dim)">&#9675;&#9675;</span>
+    <span class="indicator-arrow" id="right-ind">&#8680;</span>
+  </div>
+</div>
+
+<!-- GAUGES ROW -->
+<div id="gauges-row">
+  <!-- RPM -->
+  <div class="gauge-wrap" id="rpm-wrap">
+    <canvas id="rpm-canvas" width="220" height="220"></canvas>
+    <div id="rpm-digital">
+      <div id="rpm-val">2.1</div>
+      <div id="rpm-unit">×1000 RPM</div>
+    </div>
+  </div>
+
+  <!-- SPEEDOMETER -->
+  <div class="gauge-wrap" id="speed-wrap">
+    <canvas id="speed-canvas" width="300" height="300"></canvas>
+    <div id="speed-digital">
+      <div id="speed-val">120</div>
+      <div id="speed-unit">km/h</div>
+    </div>
+    <div id="road-anim">
+      <div class="road-line"></div>
+      <div class="road-line"></div>
+      <div class="road-line"></div>
+    </div>
+  </div>
+
+  <!-- FUEL + TEMP -->
+  <div class="gauge-wrap" id="fueltemp-wrap">
+    <canvas id="fueltemp-canvas" width="220" height="220"></canvas>
+  </div>
+</div>
+
+<!-- INFO STRIP -->
+<div id="info-strip">
+  <div class="info-card">
+    <span class="ic-icon">🔋</span>
+    <div>
+      <div class="ic-label">Battery Voltage</div>
+      <div><span class="ic-val" id="bat-val">12.6</span><span class="ic-unit"> V</span></div>
+    </div>
+  </div>
+  <div class="info-card">
+    <span class="ic-icon">⚙️</span>
+    <div>
+      <div class="ic-label">Gear Position</div>
+      <div><span class="ic-val" id="gear-val">D</span></div>
+    </div>
+  </div>
+  <div class="info-card">
+    <span class="ic-icon">&#128205;</span>
+    <div>
+      <div class="ic-label">Odometer</div>
+      <div><span class="ic-val" id="odo-val">12580</span><span class="ic-unit"> km</span></div>
+    </div>
+  </div>
+  <div class="info-card">
+    <span class="ic-icon">&#128739;</span>
+    <div>
+      <div class="ic-label">Trip Meter</div>
+      <div><span class="ic-val" id="trip-val">258.4</span><span class="ic-unit"> km</span></div>
+    </div>
+  </div>
+  <!-- WARNINGS -->
+  <div class="warn-card" id="seatbelt-warn">
+    <span class="wc-icon">🔴</span>
+    <div>
+      <div class="wc-label">⚠ SEAT BELT WARNING</div>
+      <div class="wc-val">Fasten Seat Belt</div>
+    </div>
+  </div>
+  <div class="warn-card" id="overspeed-warn">
+    <span class="wc-icon">🚨</span>
+    <div>
+      <div class="wc-label">⚠ OVERSPEED ALERT</div>
+      <div class="wc-val" id="overspeed-val">Current: 120 km/h</div>
+    </div>
+  </div>
+  <div class="warn-card fuel-warn" id="fuel-warn">
+    <span class="wc-icon">⛽</span>
+    <div>
+      <div class="wc-label">⚠ LOW FUEL</div>
+      <div class="wc-val">Fuel Below 15%</div>
+    </div>
+  </div>
+  <div class="warn-card" id="temp-warn" style="border-color:#ff8800;animation-name:fuelPulse">
+    <span class="wc-icon" style="color:#ff8800">🌡️</span>
+    <div>
+      <div class="wc-label" style="color:#ff8800">⚠ ENGINE OVERHEAT</div>
+      <div class="wc-val">Temp Exceeded 105°C</div>
+    </div>
+  </div>
+  <div class="warn-card" id="bat-warn">
+    <span class="wc-icon">⚡</span>
+    <div>
+      <div class="wc-label">⚠ LOW BATTERY</div>
+      <div class="wc-val">Below 11.5 V</div>
+    </div>
+  </div>
+</div>
+
+<!-- VEHICLE HEALTH ROW -->
+<div id="health-row">
+  <div id="vehicle-health-card">
+    <div>
+      <div id="vh-title">VEHICLE HEALTH</div>
+      <div id="car-icon">🚗</div>
+    </div>
+    <div class="health-stats">
+      <div class="hs-item">
+        <div class="hs-label">Brake System</div>
+        <div class="hs-status ok" id="brake-status">● OK</div>
+      </div>
+      <div class="hs-item">
+        <div class="hs-label">Tire Pressure</div>
+        <div class="hs-vals">FL <b>32</b> FR <b>32</b><br>RL <b>31</b> RR <b>31</b></div>
+      </div>
+      <div class="hs-item">
+        <div class="hs-label">Sensors</div>
+        <div class="hs-status ok">● OK</div>
+      </div>
+    </div>
+  </div>
+  <div class="sys-card">
+    <div class="sys-label">Engine</div>
+    <div class="sys-icon ok" id="engine-icon">🔧</div>
+    <div class="sys-status ok" id="engine-status">OK</div>
+  </div>
+  <div class="sys-card">
+    <div class="sys-label">Electrical</div>
+    <div class="sys-icon ok">🔌</div>
+    <div class="sys-status ok">OK</div>
+  </div>
+  <div class="sys-card">
+    <div class="sys-label">Airbag</div>
+    <div class="sys-icon ok">🛡️</div>
+    <div class="sys-status ok">OK</div>
+  </div>
+  <div class="sys-card">
+    <div class="sys-label">ABS</div>
+    <div class="sys-icon ok">⭕</div>
+    <div class="sys-status ok">OK</div>
+  </div>
+</div>
+
+<!-- BOTTOM BAR -->
+<div id="bottom-bar">
+  <div class="bb-item">
+    <span class="icon">⛽</span>
+    <span id="range-val">620</span><span> km</span>
+    <div class="fuel-bar-wrap">
+      <span class="bar-label">E</span>
+      <div class="mini-bar"><div class="mini-bar-fill fuel-fill" id="fuel-bar" style="width:75%"></div></div>
+      <span class="bar-label">F</span>
+    </div>
+  </div>
+  <span id="eco-badge">ECO</span>
+  <div class="bb-item">
+    <span class="icon">🌡️</span>
+    <div class="fuel-bar-wrap">
+      <span class="bar-label">C</span>
+      <div class="mini-bar"><div class="mini-bar-fill temp-fill" id="temp-bar" style="width:60%"></div></div>
+      <span class="bar-label">H</span>
+    </div>
+    <span id="temp-display">85°C</span>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  CANVAS GAUGE DRAWING UTILITIES
+// ─────────────────────────────────────────────
+function drawArc(ctx, cx, cy, r, startDeg, endDeg, color, width, cap='round') {
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, startDeg * Math.PI/180, endDeg * Math.PI/180);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = cap;
+  ctx.stroke();
+}
+
+function drawGlow(ctx, cx, cy, r, color, blur=20) {
+  ctx.shadowBlur = blur;
+  ctx.shadowColor = color;
+}
+
+function clearGlow(ctx) {
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = 'transparent';
+}
+
+function degToRad(d) { return d * Math.PI / 180; }
+
+// Needle draw
+function drawNeedle(ctx, cx, cy, angle, length, baseWidth, color) {
+  const rad = degToRad(angle);
+  const tipX = cx + Math.cos(rad) * length;
+  const tipY = cy + Math.sin(rad) * length;
+  const baseX1 = cx + Math.cos(rad + Math.PI/2) * baseWidth;
+  const baseY1 = cy + Math.sin(rad + Math.PI/2) * baseWidth;
+  const baseX2 = cx + Math.cos(rad - Math.PI/2) * baseWidth;
+  const baseY2 = cy + Math.sin(rad - Math.PI/2) * baseWidth;
+
+  ctx.beginPath();
+  ctx.moveTo(baseX1, baseY1);
+  ctx.lineTo(tipX, tipY);
+  ctx.lineTo(baseX2, baseY2);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.shadowBlur = 12;
+  ctx.shadowColor = color;
+  ctx.fill();
+  clearGlow(ctx);
+}
+
+// Tick marks
+function drawTicks(ctx, cx, cy, r, startDeg, endDeg, count, len, width, color) {
+  for (let i = 0; i <= count; i++) {
+    const angle = degToRad(startDeg + (endDeg - startDeg) * i / count);
+    const x1 = cx + Math.cos(angle) * r;
+    const y1 = cy + Math.sin(angle) * r;
+    const x2 = cx + Math.cos(angle) * (r - len);
+    const y2 = cy + Math.sin(angle) * (r - len);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
+// Label around arc
+function drawArcLabels(ctx, cx, cy, r, startDeg, endDeg, labels, size, color) {
+  ctx.font = `${size}px Orbitron, monospace`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  labels.forEach((lbl, i) => {
+    const angle = degToRad(startDeg + (endDeg - startDeg) * i / (labels.length - 1));
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    ctx.fillText(lbl, x, y);
+  });
+}
+
+// ─────────────────────────────────────────────
+//  SPEEDOMETER
+// ─────────────────────────────────────────────
+const speedCanvas = document.getElementById('speed-canvas');
+const sctx = speedCanvas.getContext('2d');
+const SCX = 150, SCY = 150, SR = 130;
+const S_START = 135, S_END = 405; // degrees (goes from 135° to 405° = 270° sweep)
+
+function drawSpeedometer(speed) {
+  sctx.clearRect(0, 0, 300, 300);
+
+  // Outer glow ring
+  const grad = sctx.createRadialGradient(SCX, SCY, SR-10, SCX, SCY, SR+10);
+  grad.addColorStop(0, 'rgba(0,170,255,0.3)');
+  grad.addColorStop(1, 'rgba(0,170,255,0)');
+  sctx.beginPath();
+  sctx.arc(SCX, SCY, SR, 0, Math.PI*2);
+  sctx.strokeStyle = grad;
+  sctx.lineWidth = 20;
+  sctx.stroke();
+
+  // Background arc
+  drawArc(sctx, SCX, SCY, SR, S_START, S_END, '#0d2540', 14, 'butt');
+
+  // Speed arc
+  const pct = Math.min(speed / 240, 1);
+  const arcEnd = S_START + (S_END - S_START) * pct;
+  let arcColor = '#00aaff';
+  if (speed > 180) arcColor = '#ff2244';
+  else if (speed > 120) arcColor = '#ff8800';
+
+  sctx.shadowBlur = 18;
+  sctx.shadowColor = arcColor;
+  drawArc(sctx, SCX, SCY, SR, S_START, arcEnd, arcColor, 14, 'butt');
+  clearGlow(sctx);
+
+  // Tick marks — major every 20, minor every 10
+  drawTicks(sctx, SCX, SCY, SR-18, S_START, S_END, 24, 12, 1.5, 'rgba(0,170,255,0.4)');
+  drawTicks(sctx, SCX, SCY, SR-18, S_START, S_END, 12, 20, 2.5, 'rgba(0,200,255,0.7)');
+
+  // Labels: 0,20,40,...240
+  const sLabels = ['0','20','40','60','80','100','120','140','160','180','200','220','240'];
+  drawArcLabels(sctx, SCX, SCY, SR-40, S_START, S_END, sLabels, 9, 'rgba(180,210,255,0.8)');
+
+  // Red zone ticks (180-240)
+  const redStart = S_START + (S_END - S_START) * (180/240);
+  drawTicks(sctx, SCX, SCY, SR-18, redStart, S_END, 6, 12, 2, 'rgba(255,34,68,0.6)');
+
+  // Needle
+  const needleAngle = S_START + (S_END - S_START) * pct;
+  drawNeedle(sctx, SCX, SCY, needleAngle, SR-25, 4, '#ffffff');
+
+  // Center dot
+  sctx.beginPath();
+  sctx.arc(SCX, SCY, 8, 0, Math.PI*2);
+  sctx.fillStyle = '#00aaff';
+  sctx.shadowBlur = 20; sctx.shadowColor = '#00aaff';
+  sctx.fill();
+  sctx.beginPath();
+  sctx.arc(SCX, SCY, 4, 0, Math.PI*2);
+  sctx.fillStyle = '#fff';
+  sctx.fill();
+  clearGlow(sctx);
+}
+
+// ─────────────────────────────────────────────
+//  RPM GAUGE
+// ─────────────────────────────────────────────
+const rpmCanvas = document.getElementById('rpm-canvas');
+const rctx = rpmCanvas.getContext('2d');
+const RCX=110, RCY=110, RR=95;
+const R_START=135, R_END=405;
+
+function drawRPM(rpm) {
+  rctx.clearRect(0,0,220,220);
+  drawArc(rctx, RCX, RCY, RR, R_START, R_END, '#0d2540', 10, 'butt');
+  const pct = Math.min(rpm/8000, 1);
+  const arcEnd = R_START + (R_END-R_START)*pct;
+  let col = '#00aaff';
+  if (rpm > 6000) col = '#ff2244';
+  else if (rpm > 4500) col = '#ff8800';
+  rctx.shadowBlur = 14; rctx.shadowColor = col;
+  drawArc(rctx, RCX, RCY, RR, R_START, arcEnd, col, 10, 'butt');
+  clearGlow(rctx);
+
+  // Red zone shading
+  const redS = R_START + (R_END-R_START)*0.75;
+  drawArc(rctx, RCX, RCY, RR, redS, R_END, 'rgba(255,34,68,0.2)', 10, 'butt');
+
+  drawTicks(rctx, RCX, RCY, RR-12, R_START, R_END, 16, 8, 1.5, 'rgba(0,170,255,0.4)');
+  drawTicks(rctx, RCX, RCY, RR-12, R_START, R_END, 8, 14, 2, 'rgba(0,200,255,0.7)');
+
+  // Labels 0-8
+  const rLabels = ['0','1','2','3','4','5','6','7','8'];
+  drawArcLabels(rctx, RCX, RCY, RR-28, R_START, R_END, rLabels, 9, 'rgba(180,210,255,0.8)');
+
+  const needleAngle = R_START + (R_END-R_START)*pct;
+  drawNeedle(rctx, RCX, RCY, needleAngle, RR-18, 3, '#00aaff');
+
+  rctx.beginPath();
+  rctx.arc(RCX, RCY, 7, 0, Math.PI*2);
+  rctx.fillStyle = '#00aaff'; rctx.shadowBlur=14; rctx.shadowColor='#00aaff';
+  rctx.fill();
+  rctx.beginPath();
+  rctx.arc(RCX, RCY, 3, 0, Math.PI*2);
+  rctx.fillStyle='#fff'; rctx.fill();
+  clearGlow(rctx);
+
+  // Temperature bar at bottom of RPM gauge
+  rctx.font = '9px Rajdhani, sans-serif';
+  rctx.fillStyle = 'rgba(100,150,200,0.6)';
+  rctx.textAlign='left'; rctx.fillText('C', 25, 188);
+  rctx.textAlign='right'; rctx.fillText('H', 195, 188);
+  // temp bar bg
+  rctx.fillStyle = '#0d2540';
+  rctx.beginPath(); rctx.roundRect(34, 181, 152, 7, 3); rctx.fill();
+}
+
+// ─────────────────────────────────────────────
+//  FUEL + TEMP DUAL GAUGE
+// ─────────────────────────────────────────────
+const ftCanvas = document.getElementById('fueltemp-canvas');
+const fctx = ftCanvas.getContext('2d');
+const FTCX=110, FTCY=110, FTR=95;
+// Fuel: left half arc ~135° to 270°
+// Temp: right half arc ~270° to 405°
+
+function drawFuelTempGauge(fuel, temp) {
+  fctx.clearRect(0,0,220,220);
+
+  // ── FUEL (left arc) ──
+  const F_START=135, F_END=270;
+  drawArc(fctx, FTCX, FTCY, FTR, F_START, F_END, '#0d2540', 10, 'butt');
+  const fp = Math.min(fuel/100, 1);
+  const fArcEnd = F_START + (F_END-F_START)*fp;
+  const fCol = fuel < 15 ? '#ff8800' : '#00aaff';
+  fctx.shadowBlur=12; fctx.shadowColor=fCol;
+  drawArc(fctx, FTCX, FTCY, FTR, F_START, fArcEnd, fCol, 10, 'butt');
+  clearGlow(fctx);
+  drawTicks(fctx, FTCX, FTCY, FTR-12, F_START, F_END, 8, 8, 1.5, 'rgba(0,170,255,0.4)');
+  // F/E labels
+  fctx.font='bold 10px Orbitron,monospace'; fctx.fillStyle='rgba(180,210,255,0.8)';
+  fctx.textAlign='center'; fctx.textBaseline='middle';
+  const fa = degToRad(F_END); const fa0 = degToRad(F_START);
+  fctx.fillText('E', FTCX+Math.cos(fa)*(FTR-30), FTCY+Math.sin(fa)*(FTR-30));
+  fctx.fillText('F', FTCX+Math.cos(fa0)*(FTR-30), FTCY+Math.sin(fa0)*(FTR-30));
+  // Fuel icon
+  fctx.font='16px sans-serif';
+  fctx.fillText('⛽', FTCX-32, FTCY+10);
+
+  // Fuel needle
+  const fNeedleAngle = F_START + (F_END-F_START)*fp;
+  drawNeedle(fctx, FTCX, FTCY, fNeedleAngle, FTR-18, 3, fCol);
+
+  // ── TEMP (right arc) ──
+  const T_START=270, T_END=405;
+  drawArc(fctx, FTCX, FTCY, FTR, T_START, T_END, '#0d2540', 10, 'butt');
+  const tp = Math.min((temp - 20)/100, 1); // 20°C = 0%, 120°C = 100%
+  const tArcEnd = T_START + (T_END-T_START)*tp;
+  const tCol = temp > 105 ? '#ff2244' : '#00aaff';
+  fctx.shadowBlur=12; fctx.shadowColor=tCol;
+  drawArc(fctx, FTCX, FTCY, FTR, T_START, tArcEnd, tCol, 10, 'butt');
+  clearGlow(fctx);
+  drawTicks(fctx, FTCX, FTCY, FTR-12, T_START, T_END, 8, 8, 1.5, 'rgba(0,170,255,0.4)');
+  // C/H labels
+  fctx.font='bold 10px Orbitron,monospace'; fctx.fillStyle='rgba(180,210,255,0.8)';
+  fctx.textAlign='center'; fctx.textBaseline='middle';
+  const ta0=degToRad(T_START), ta=degToRad(T_END);
+  fctx.fillText('C', FTCX+Math.cos(ta0)*(FTR-30), FTCY+Math.sin(ta0)*(FTR-30));
+  fctx.fillText('H', FTCX+Math.cos(ta)*(FTR-30), FTCY+Math.sin(ta)*(FTR-30));
+  // Temp icon
+  fctx.font='16px sans-serif';
+  fctx.fillText('🌡️', FTCX+14, FTCY+10);
+
+  // Temp needle
+  const tNeedleAngle = T_START + (T_END-T_START)*tp;
+  drawNeedle(fctx, FTCX, FTCY, tNeedleAngle, FTR-18, 3, tCol);
+
+  // Red overheat zone
+  const redTS = T_START + (T_END-T_START)*0.85;
+  drawArc(fctx, FTCX, FTCY, FTR, redTS, T_END, 'rgba(255,34,68,0.2)', 10, 'butt');
+
+  // Center dot
+  fctx.beginPath(); fctx.arc(FTCX, FTCY, 7, 0, Math.PI*2);
+  fctx.fillStyle='#00aaff'; fctx.shadowBlur=14; fctx.shadowColor='#00aaff'; fctx.fill();
+  fctx.beginPath(); fctx.arc(FTCX, FTCY, 3, 0, Math.PI*2);
+  fctx.fillStyle='#fff'; fctx.fill();
+  clearGlow(fctx);
+}
+
+// ─────────────────────────────────────────────
+//  SIMULATED VEHICLE DATA
+// ─────────────────────────────────────────────
+let vehicleState = {
+  speed: 120,
+  rpm: 2100,
+  fuel: 75,
+  temperature: 85,
+  battery: 12.6,
+  gear: 'D',
+  seatBelt: false,
+  leftIndicator: false,
+  rightIndicator: true,
+  odometer: 12580,
+  trip: 258.4,
+};
+
+// Simulate realistic driving
+let speedDir = 1;
+let simTime = 0;
+
+function simulateVehicle() {
+  simTime += 0.05;
+
+  // Sinusoidal speed changes
+  const targetSpeed = 80 + Math.sin(simTime * 0.3) * 60 + Math.sin(simTime*0.7)*20;
+  vehicleState.speed += (targetSpeed - vehicleState.speed) * 0.05;
+  vehicleState.speed = Math.max(0, Math.min(240, vehicleState.speed));
+
+  // RPM tracks speed with some variance
+  vehicleState.rpm = vehicleState.speed * 28 + Math.sin(simTime*2)*200 + 500;
+  vehicleState.rpm = Math.max(700, Math.min(8000, vehicleState.rpm));
+
+  // Fuel drains slowly
+  vehicleState.fuel = Math.max(0, vehicleState.fuel - 0.008);
+
+  // Temperature oscillates
+  vehicleState.temperature = 80 + Math.sin(simTime * 0.1) * 15;
+
+  // Battery fluctuates
+  vehicleState.battery = 12.4 + Math.sin(simTime*0.2)*0.4;
+
+  // Odometer and trip increment with speed
+  const kmPerTick = vehicleState.speed / 3600; // km per second at 1s intervals
+  vehicleState.odometer += kmPerTick;
+  vehicleState.trip += kmPerTick;
+
+  // Gear logic
+  if (vehicleState.speed < 5) vehicleState.gear = 'N';
+  else vehicleState.gear = 'D';
+
+  // Indicator simulation
+  if (simTime % 20 < 3) { vehicleState.leftIndicator = true; vehicleState.rightIndicator = false; }
+  else if (simTime % 20 < 6) { vehicleState.leftIndicator = false; vehicleState.rightIndicator = true; }
+  else { vehicleState.leftIndicator = false; vehicleState.rightIndicator = false; }
+
+  // Seatbelt warning occasionally
+  vehicleState.seatBelt = simTime % 30 < 20;
+}
+
+// ─────────────────────────────────────────────
+//  UPDATE DASHBOARD
+// ─────────────────────────────────────────────
+let indicatorBlink = false;
+setInterval(()=> { indicatorBlink = !indicatorBlink; }, 500);
+
+function updateDashboard(d) {
+  // Gauges
+  drawSpeedometer(d.speed);
+  drawRPM(d.rpm);
+  drawFuelTempGauge(d.fuel, d.temperature);
+
+  // Digital readouts
+  document.getElementById('speed-val').textContent = Math.round(d.speed);
+  document.getElementById('rpm-val').textContent = (d.rpm/1000).toFixed(1);
+
+  // Info cards
+  document.getElementById('bat-val').textContent = d.battery.toFixed(1);
+  document.getElementById('gear-val').textContent = d.gear;
+  document.getElementById('odo-val').textContent = Math.round(d.odometer).toLocaleString();
+  document.getElementById('trip-val').textContent = d.trip.toFixed(1);
+
+  // Fuel bar + range
+  const fuelPct = d.fuel;
+  document.getElementById('fuel-bar').style.width = fuelPct + '%';
+  document.getElementById('range-val').textContent = Math.round(fuelPct * 8.2);
+
+  // Temp bar
+  const tempPct = ((d.temperature - 20) / 100) * 100;
+  document.getElementById('temp-bar').style.width = tempPct + '%';
+  document.getElementById('temp-display').textContent = Math.round(d.temperature) + '°C';
+
+  // Warnings
+  setWarn('seatbelt-warn', !d.seatBelt);
+  setWarn('overspeed-warn', d.speed > 100);
+  if (d.speed > 100) document.getElementById('overspeed-val').textContent = `Current: ${Math.round(d.speed)} km/h`;
+  setWarn('fuel-warn', d.fuel < 15);
+  setWarn('temp-warn', d.temperature > 105);
+  setWarn('bat-warn', d.battery < 11.5);
+
+  // Indicators
+  const leftEl = document.getElementById('left-ind');
+  const rightEl = document.getElementById('right-ind');
+  leftEl.classList.toggle('active', d.leftIndicator && indicatorBlink);
+  rightEl.classList.toggle('active', d.rightIndicator && indicatorBlink);
+
+  // Speed-based road animation
+  const roadLines = document.querySelectorAll('.road-line');
+  const animDur = Math.max(0.1, 1 - d.speed/270);
+  roadLines.forEach(l => l.style.animationDuration = animDur + 's');
+
+  // ECO badge
+  const ecoBadge = document.getElementById('eco-badge');
+  ecoBadge.style.opacity = d.speed < 90 ? '1' : '0.3';
+}
+
+function setWarn(id, show) {
+  document.getElementById(id).classList.toggle('active', show);
+}
+
+// ─────────────────────────────────────────────
+//  CLOCK
+// ─────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2,'0');
+  const m = String(now.getMinutes()).padStart(2,'0');
+  document.getElementById('clock').textContent = `${h}:${m}`;
+}
+
+// ─────────────────────────────────────────────
+//  FETCH FROM BACKEND (with fallback to simulation)
+// ─────────────────────────────────────────────
+async function fetchVehicleData() {
+  try {
+    const resp = await fetch('http://localhost:3000/api/vehicle', { signal: AbortSignal.timeout(800) });
+    if (resp.ok) {
+      const data = await resp.json();
+      Object.assign(vehicleState, data);
+      return;
+    }
+  } catch(e) {}
+  // Fallback: simulate
+  simulateVehicle();
+}
+
+// ─────────────────────────────────────────────
+//  MAIN LOOP
+// ─────────────────────────────────────────────
+async function tick() {
+  await fetchVehicleData();
+  updateClock();
+  updateDashboard(vehicleState);
+}
+
+// Initial draw
+drawSpeedometer(120);
+drawRPM(2100);
+drawFuelTempGauge(75, 85);
+updateClock();
+
+setInterval(tick, 1000);
+tick();
+function otaUpdate() {
+
+    alert("Checking for Updates...");
+
+    setTimeout(() => {
+        alert("Downloading Update...");
+    }, 2000);
+
+    setTimeout(() => {
+        alert("Installing Update...");
+    }, 4000);
+
+    setTimeout(() => {
+        alert("Update Installed Successfully!");
+    }, 6000);
+
+}
+async function lockVehicle() {
+
+    await fetch("http://localhost:3000/api/vehicle", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            locked: true
+        })
+    });
+
+    document.getElementById("status").innerHTML =
+    "🔒 Vehicle Locked";
+
+    document.getElementById("vehicle-status").innerHTML =
+    "Vehicle Status: Locked";
+}
+async function unlockVehicle() {
+
+    await fetch("http://localhost:3000/api/vehicle", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            locked: false
+        })
+    });
+
+    document.getElementById("status").innerHTML =
+    "🔓 Vehicle Unlocked";
+
+    document.getElementById("vehicle-status").innerHTML =
+    "Vehicle Status: Unlocked";
+}
+function driverProfile() {
+
+    alert("Driver Profile Loaded");
+
+    alert("Seat Position Adjusted");
+
+    alert("Mirror Settings Adjusted");
+
+    alert("Climate Control Set to 22°C");
+
+}
+function maintenanceAlert() {
+
+    alert("Checking Vehicle Health...");
+
+    setTimeout(() => {
+        alert("Engine Oil Life: 20%");
+    }, 1000);
+
+    setTimeout(() => {
+        alert("Service Due in 500 km");
+    }, 2000);
+
+}
+function cloudConnect() {
+
+    document.getElementById("status").innerHTML =
+    "☁ Connected to Cloud";
+
+    document.getElementById("vehicle-status").innerHTML =
+    "Cloud Connected";
+}
+function navigationStatus() {
+
+    document.getElementById("status").innerHTML =
+    "📍 Destination: Bangalore";
+
+    document.getElementById("vehicle-status").innerHTML =
+    "Navigation Active";
+}
+function emergencySOS() {
+
+    alert("Emergency Detected");
+
+    setTimeout(() => {
+        alert("Sending Vehicle Location...");
+    }, 1000);
+
+    setTimeout(() => {
+        alert("SOS Sent Successfully");
+    }, 2000);
+
+}
+</script>
+<div id="sdv-panel">
+
+<button onclick="otaUpdate()">OTA Update</button>
+
+<button onclick="lockVehicle()">Lock Vehicle</button>
+
+<button onclick="unlockVehicle()">Unlock Vehicle</button>
+
+<button onclick="driverProfile()">Driver Profile</button>
+
+<button onclick="maintenanceAlert()">Maintenance</button>
+
+<button onclick="cloudConnect()">Cloud Status</button>
+
+<button onclick="navigationStatus()">Navigation</button>
+
+<button onclick="emergencySOS()">SOS</button>
+
+</div>
+
+<p id="status">Vehicle Ready</p>
+
+<p id="vehicle-status">Vehicle Status: Ready</p>
+
+<p id="status"></p>
+</body>
+</html>
